@@ -1,0 +1,108 @@
+import { Pool } from "pg";
+import { IVideoRepository } from "./video.interface.js";
+import { CreateVideoData, UpdateVideoData, Video } from "./video.types.js";
+
+export class VideoRepository implements IVideoRepository {
+    constructor(private readonly pool: Pool) { }
+
+    private mapRow(row: Record<string, any>): Video {
+        return {
+            id: row.id,
+            userId: row.user_id,
+            title: row.title,
+            description: row.description,
+            originalFilename: row.original_filename,
+            fileSize: row.file_size,
+            mimeType: row.mime_type,
+            duration: row.duration,
+            status: row.status,
+            storagePath: row.storage_path,
+            thumbnailUrl: row.thumbnail_url,
+            metadata: row.metadata,
+            errorMessage: row.error_message,
+            viewsCount: row.views_count,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+            deletedAt: row.deleted_at,
+        };
+    }
+
+    async findAllByUser(userId: string, options: { page: number, limit: number, status?: string }): Promise<{ videos: Video[], total: number }> {
+        const offset = (options.page - 1) * options.limit;
+        const conditions = ['user_id = $1', 'deleted_at IS NULL'];
+        const params = [userId]
+
+        if (options.status) {
+            params.push(options.status);
+            conditions.push(`status = $${params.length}`)
+        }
+
+        const whereClause = conditions.join(' AND ')
+        const [countResult, dataResult] = await Promise.all([
+            this.pool.query(`SELECT COUNT(*) as total FROM videos WHERE ${whereClause}`, params),
+            this.pool.query(`SELECT * FROM videos WHERE ${whereClause}
+                ORDER BY created_at DESC 
+                LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+                [...params, options.limit, offset])
+        ]);
+
+        return {
+            videos: dataResult.rows.map(r => this.mapRow(r)),
+            total: parseInt(countResult.rows[0].total, 10)
+        }
+    }
+
+    async findById(id: string, userId: string): Promise<Video | null> {
+        const result = await this.pool.query(
+            `SELECT * FROM videos where id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+            [id, userId]
+        );
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null
+    }
+
+    async create(data: CreateVideoData): Promise<Video> {
+        const result = await this.pool.query(
+            `INSERT INTO videos (user_id, title, description, original_filename, file_size, mime_type, status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             RETURNING *`,
+            [data.userId, data.title, data.description ?? null, data.originalFilename, data.fileSize, data.mimeType, 'UPLOADING']
+        )
+        return this.mapRow(result.rows[0])
+    }
+
+    async update(id: string, userId: string, data: UpdateVideoData): Promise<Video | null> {
+        const updates = [];
+        const params = [];
+        if (data.title !== undefined) {
+            params.push(data.title);
+            updates.push(`title = $${params.length}`);
+        }
+
+        if (data.description !== undefined) {
+            params.push(data.description);
+            updates.push(`description = $${params.length}`)
+        }
+        if (updates.length === 0) return this.findById(id, userId);
+        params.push(id, userId);
+        updates.push(`updated_at = now()`);
+        const result = await this.pool.query(
+            `UPDATE videos SET ${updates.join(', ')}
+             WHERE id = $${params.length - 1}
+             AND user_id = $${params.length}
+             AND deleted_at IS NULL
+             RETURNING *`,
+            params
+        );
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null
+    }
+
+    async softDelete(id: string, userId: string): Promise<boolean> {
+        const result = await this.pool.query(
+            `UPDATE videos SET deleted_at = now(), updated_at = now()
+             WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL`,
+            [id, userId]
+        )
+        return (result.rowCount ?? 0) > 0
+    }
+
+}
