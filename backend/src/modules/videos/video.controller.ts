@@ -29,7 +29,7 @@ export class VideoController {
     })
 
     getById = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
-        const video = await this.videoService.getVideo(req.params.id as string,req.user!.id)
+        const video = await this.videoService.getVideo(req.params.id as string, req.user!.id)
         sendResponse(res, 200, {
             success: true,
             message: "Video retrieved successfully",
@@ -60,6 +60,19 @@ export class VideoController {
             success: true,
             message: "Video status retrieved successfully",
             data: status
+        })
+    })
+
+    upload = catchAsync(async (req: Request, res: Response, next: NextFunction) => {
+        // req.file is set by Multer middleware
+        // validateUpload middleware gurantees req.file exists here
+
+        const video = await this.videoService.processUpload(req.params.id as string, req.user!.id, req.file as Express.Multer.File);
+
+        sendResponse(res, 200, {
+            success: true,
+            message: 'Video uploaded and queued for processing',
+            data: video
         })
     })
 }

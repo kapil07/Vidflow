@@ -1,6 +1,6 @@
 import { Pool } from "pg";
 import { IVideoRepository } from "./video.interface.js";
-import { CreateVideoData, UpdateVideoData, Video } from "./video.types.js";
+import { CreateVideoData, UpdateAfterUploadData, UpdateVideoData, Video } from "./video.types.js";
 
 export class VideoRepository implements IVideoRepository {
     constructor(private readonly pool: Pool) { }
@@ -62,10 +62,10 @@ export class VideoRepository implements IVideoRepository {
 
     async create(data: CreateVideoData): Promise<Video> {
         const result = await this.pool.query(
-            `INSERT INTO videos (user_id, title, description, original_filename, file_size, mime_type, status)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
+            `INSERT INTO videos (user_id, title, description,status)
+             VALUES ($1, $2, $3, $4)
              RETURNING *`,
-            [data.userId, data.title, data.description ?? null, data.originalFilename, data.fileSize, data.mimeType, 'UPLOADING']
+            [data.userId, data.title, data.description ?? null, 'UPLOADING']
         )
         return this.mapRow(result.rows[0])
     }
@@ -103,6 +103,35 @@ export class VideoRepository implements IVideoRepository {
             [id, userId]
         )
         return (result.rowCount ?? 0) > 0
+    }
+
+    async updateAfterUpload(id: string, userId: string, data: UpdateAfterUploadData): Promise<Video | null> {
+        const result = await this.pool.query(
+            `UPDATE videos
+             SET 
+               storage_path = $1,
+               file_size = $2,
+               duration = $3,
+               metadata = $4,
+               status = 'QUEUED',
+               updated_at = now()
+             WHERE id = $5 
+                AND user_id = $6
+                AND deleted_at IS NULL
+                AND status = 'UPLOADING'
+             RETURNING *`,
+            [
+                data.storagePath,
+                data.fileSize,
+                Math.round(data.duration), // store as whole seconds (INTEGER column)
+                JSON.stringify(data.metadata),
+                id,
+                userId
+            ]
+        );
+
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null
+
     }
 
 }

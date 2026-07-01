@@ -3,7 +3,7 @@ import z from "zod";
 import { AppError } from "../shared/errors/AppError.js";
 
 export const validate = (schema: z.ZodType<any>) => {
-   return (req: Request, _: Response, next: NextFunction): void => {
+    return (req: Request, _: Response, next: NextFunction): void => {
         const result = schema.safeParse({ body: req.body, params: req.params, query: req.query })
 
         if (!result.success) {
@@ -18,7 +18,9 @@ export const validate = (schema: z.ZodType<any>) => {
                 "VALIDATION_ERROR"
             );
         }
-        req.body = result.data.body;
+        if (result.data.body !== undefined) {
+            req.body = result.data.body;
+        }
 
         next();
     }

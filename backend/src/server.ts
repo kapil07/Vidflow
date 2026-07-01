@@ -1,9 +1,15 @@
+import path from "path";
 import { createApp } from "./app.js";
 import { checkDatabaseConnection, pool } from "./config/database.js";
 import { config } from "./config/index.js";
 import { logger } from "./config/logger.js";
+import { ensureDir } from "./shared/utils/fileSystem.js";
 
 async function main() {
+    // Ensure upload directories exist before accepting any traffic
+    await ensureDir(path.join(config.UPLOAD_DIR, 'raw'));
+    await ensureDir(path.join(config.UPLOAD_DIR, 'processed'));
+
     await checkDatabaseConnection()
     const app = createApp()
     const server = app.listen(config.PORT, () => {

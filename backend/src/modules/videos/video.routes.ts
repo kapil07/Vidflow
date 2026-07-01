@@ -4,6 +4,7 @@ import { authenticate } from "../../middlewares/auth.middleware.js";
 import { CreateVideoSchema, ListVideosSchema, UpdateVideoSchema, VideoIdSchema } from "./video.validators.js";
 import { videoController } from "./video.container.js";
 import { validate } from "../../middlewares/validate.middleware.js";
+import { handleUpload, validateUpload } from "../../middlewares/upload.middleware.js";
 
 const router = Router()
 
@@ -15,5 +16,6 @@ router.post("/", validate(CreateVideoSchema), videoController.create)
 router.patch("/:id", validate(VideoIdSchema),validate(UpdateVideoSchema), videoController.update)
 router.delete("/:id", validate(VideoIdSchema), videoController.delete)
 router.get("/:id/status", validate(VideoIdSchema), videoController.status)
+router.post("/:id/upload", validate(VideoIdSchema), handleUpload, validateUpload, videoController.upload)
 
 export {router as videoRoutes}
