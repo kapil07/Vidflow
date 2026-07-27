@@ -3,7 +3,10 @@ import { AppError } from "../../shared/errors/AppError.js";
 import { runFFprobe } from "../../shared/utils/ffprobe.js";
 import { safeDeleteFile } from "../../shared/utils/fileSystem.js";
 import { IVideoRepository } from "./video.interface.js";
-import { CreateVideoData, UpdateVideoData, UploadedFileData, Video } from "./video.types.js";
+import { CreateVideoData, StreamInfo, UpdateVideoData, UploadedFileData, Video } from "./video.types.js";
+import { videoProcessingQueue } from "../../jobs/video-processing.queue.js";
+import { VIDEO_PROCESSING_JOB } from "../../jobs/video-processing.types.js";
+import fs from 'fs'
 
 export class VideoService {
     constructor(private readonly videoRepo: IVideoRepository) { }
@@ -118,6 +121,69 @@ export class VideoService {
             await safeDeleteFile(file.path);
             throw new AppError("Video is no longer in UPLOADING status", 409, "VIDEO_INVALID_STATUS")
         }
+
+        // Step 6: Enqueue the processing job — NEW in Phase 3
+        // The worker will pick this up independently. We do not await
+        // any processing here — just hand off the job and return.
+
+        await videoProcessingQueue.add(VIDEO_PROCESSING_JOB, {
+            videoId: updated.id
+        });
+
         return updated
+    }
+
+    async streamVideo(videoId: string, userId: string): Promise<StreamInfo> {
+        const video = await this.videoRepo.findById(videoId, userId);
+
+        if (!video) {
+            throw new AppError('Video not found', 404, 'VIDEO_NOT_FPOUND');
+        }
+
+        if (video.status !== 'READY') {
+            throw new AppError(`Video is not ready for streaming (status: ${video.status})`, 409, 'VIDEO_NOT_READY')
+        }
+
+        if (!video.storagePath) {
+            throw new AppError('Video file not found', 404, 'VIDEO_FILE_NOT_FOUND')
+        }
+
+        const absolutePath = path.resolve(process.cwd(), video.storagePath);
+
+        // Verify the file actually exists on disk before trying to stream it 
+        try {
+            await fs.promises.access(absolutePath, fs.constants.R_OK);
+        } catch (error) {
+            throw new AppError('Video file is not accessible', 404, 'VIDEO_FILE_NOT_FOUND')
+        }
+
+        const stat = await fs.promises.stat(absolutePath)
+
+        return {
+            filePath: absolutePath,
+            fileSize: stat.size,
+            contentType: 'video/mp4'
+        }
+    }
+
+    async getThumbnailPath(videoId: string, userId: string): Promise<string> {
+        const video = await this.videoRepo.findById(videoId, userId);
+
+        if (!video) {
+            throw new AppError('Video not found', 404, 'VIDEO_NOT_FOUND')
+        }
+
+        if (!video.thumbnailUrl) {
+            throw new AppError('Thumbnail not available', 404, 'THUMBNAIL_NOT_FOUND');
+        }
+
+        const absolutePath = path.resolve(process.cwd(), video.thumbnailUrl)
+
+        try {
+            await fs.promises.access(absolutePath, fs.constants.R_OK);
+        } catch (error) {
+            throw new AppError('Thumbnail file is not accessible', 404, 'THUMBNAIL_NOT_FOUND');
+        }
+        return absolutePath
     }
 }

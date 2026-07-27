@@ -134,4 +134,57 @@ export class VideoRepository implements IVideoRepository {
 
     }
 
+    async markProcessing(id: string): Promise<Video | null> {
+        const result = await this.pool.query(
+            `UPDATE videos
+             SET status = 'PROCESSING', updated_at = now()
+             WHERE id = $1
+                AND status = 'QUEUED'
+                AND deleted_at IS NULL
+             RETURNING *`,
+            [id]
+        );
+
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null
+    }
+
+    async markReady(id: string, data: { processedStoragePath: string; thumbnailUrl: string; }): Promise<Video | null> {
+        const result = await this.pool.query(
+            `UPDATE videos
+             SET status = 'READY',
+                 storage_path = $1,
+                 thumbnail_url = $2,
+                 updated_at = now()
+             WHERE id = $3
+                 AND status = 'PROCESSING'
+             RETURNING *`,
+            [data.processedStoragePath, data.thumbnailUrl, id]
+        )
+
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null
+    }
+
+    async markError(id: string, errorMessage: string): Promise<Video | null> {
+        const result = await this.pool.query(
+            `UPDATE videos
+             SET status = 'ERROR',
+                 error_message = $1,
+                 updated_at = now()
+             WHERE id = $2
+             RETURNING *`,
+            [errorMessage, id]
+        );
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null;
+    }
+
+    // Used by the worker process — no userId ownership check, since the
+    // worker operates on jobs by videoId only, not on behalf of a request
+    async findByIdInternal(id: string): Promise<Video | null> {
+        const result = await this.pool.query(
+            `SELECT * FROM videos WHERE id = $1 AND deleted_at IS NULL`,
+            [id]
+        );
+        return result.rows[0] ? this.mapRow(result.rows[0]) : null;
+    }
+
 }

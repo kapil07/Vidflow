@@ -7,4 +7,4 @@ const videoRepository = new VideoRepository(pool);
 const videoService = new VideoService(videoRepository)
 const videoController = new VideoController(videoService)
 
-export {videoService, videoController}
+export {videoService, videoController, videoRepository }

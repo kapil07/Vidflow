@@ -8,6 +8,7 @@ import { handleUpload, validateUpload } from "../../middlewares/upload.middlewar
 
 const router = Router()
 
+
 router.use(authenticate)
 
 router.get("/", validate(ListVideosSchema),videoController.list)
@@ -17,5 +18,8 @@ router.patch("/:id", validate(VideoIdSchema),validate(UpdateVideoSchema), videoC
 router.delete("/:id", validate(VideoIdSchema), videoController.delete)
 router.get("/:id/status", validate(VideoIdSchema), videoController.status)
 router.post("/:id/upload", validate(VideoIdSchema), handleUpload, validateUpload, videoController.upload)
+
+router.get('/:id/stream',    validate(VideoIdSchema), videoController.stream);
+router.get('/:id/thumbnail', validate(VideoIdSchema), videoController.thumbnail);
 
 export {router as videoRoutes}

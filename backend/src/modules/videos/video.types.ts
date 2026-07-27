@@ -72,3 +72,9 @@ export interface UpdateAfterUploadData {
   metadata:    FFprobeResult;
   fileSize:    bigint;
 }
+
+export interface StreamInfo {
+  filePath: string;  // absolute path to the file on disk
+  fileSize: number;  // total files size in bytes 
+  contentType: string; // always "video/mp4" for phase 4 
+}

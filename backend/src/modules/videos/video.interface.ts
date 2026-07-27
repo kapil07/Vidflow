@@ -7,4 +7,8 @@ export interface IVideoRepository {
     update(id: string, userId: string, data: UpdateVideoData): Promise<Video | null>
     softDelete(id: string, userId: string): Promise<boolean>
     updateAfterUpload(id: string, userId: string,data: UpdateAfterUploadData): Promise<Video | null>
+    markProcessing(id: string): Promise<Video | null>
+    markReady(id: string, data:{processedStoragePath: string; thumbnailUrl: string}): Promise<Video | null>
+    markError(id: string, errorMessage: string): Promise<Video | null>
+    findByIdInternal(id: string): Promise<Video | null>
 }

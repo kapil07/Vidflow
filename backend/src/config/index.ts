@@ -13,7 +13,9 @@ const envSchema = z.object({
     JWT_ACCESS_EXPIRES_IN: z.string(),
     JWT_REFRESH_EXPIRES_IN: z.string(),
     UPLOAD_DIR: z.string().default('./uploads'),
-    MAX_FILE_SIZE_MB: z.coerce.number()
+    MAX_FILE_SIZE_MB: z.coerce.number(),
+    REDIS_URL:z.url('REDIS_URL Must be a valid Redis connection URL').default('redis://localhost:6379'),
+    FFMPEG_CONCURRENCY: z.coerce.number().min(1).max(10).default(2),
 })
 
 const result = envSchema.safeParse(process.env)
