@@ -133,11 +133,11 @@ export class VideoService {
         return updated
     }
 
-    async streamVideo(videoId: string, userId: string): Promise<StreamInfo> {
-        const video = await this.videoRepo.findById(videoId, userId);
+    async streamVideo(videoId: string, _userId?: string): Promise<StreamInfo> {
+        const video = await this.videoRepo.findByIdInternal(videoId);
 
         if (!video) {
-            throw new AppError('Video not found', 404, 'VIDEO_NOT_FPOUND');
+            throw new AppError('Video not found', 404, 'VIDEO_NOT_FOUND');
         }
 
         if (video.status !== 'READY') {
@@ -166,8 +166,8 @@ export class VideoService {
         }
     }
 
-    async getThumbnailPath(videoId: string, userId: string): Promise<string> {
-        const video = await this.videoRepo.findById(videoId, userId);
+    async getThumbnailPath(videoId: string, _userId?: string): Promise<string> {
+        const video = await this.videoRepo.findByIdInternal(videoId);
 
         if (!video) {
             throw new AppError('Video not found', 404, 'VIDEO_NOT_FOUND')
