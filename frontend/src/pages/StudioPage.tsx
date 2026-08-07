@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { LayoutDashboard, Film, Trash2, Edit3, Eye, Copy, RefreshCw, Plus, CheckCircle2, Loader2, AlertCircle, Clock, X, Save } from 'lucide-react';
+import { LayoutDashboard, Film, Trash2, Edit3, Eye, Copy, RefreshCw, Plus, CheckCircle2, Loader2, AlertCircle, Clock, X, Save, HardDrive, AlertTriangle } from 'lucide-react';
 import { videoApi } from '../api/apiClient';
 import type { Video } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useStorageInfo } from '../hooks/useStorageInfo';
 import { Link } from 'react-router-dom';
 
 interface StudioPageProps {
@@ -13,6 +14,7 @@ interface StudioPageProps {
 export const StudioPage: React.FC<StudioPageProps> = ({ onOpenUpload }) => {
   const { isAuthenticated, openAuthModal } = useAuth();
   const { showToast } = useToast();
+  const { storageInfo, loading: storageLoading, refetch: refetchStorage } = useStorageInfo();
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
@@ -74,6 +76,7 @@ export const StudioPage: React.FC<StudioPageProps> = ({ onOpenUpload }) => {
       await videoApi.delete(id);
       showToast('Video deleted successfully.', 'info');
       setVideos((prev) => prev.filter((v) => v.id !== id));
+      refetchStorage();
     } catch (err: any) {
       showToast(err.response?.data?.message || 'Failed to delete video.', 'error');
     } finally {
@@ -116,10 +119,10 @@ export const StudioPage: React.FC<StudioPageProps> = ({ onOpenUpload }) => {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={fetchUserVideos}
+            onClick={() => { fetchUserVideos(); refetchStorage(); }}
             className="flex items-center gap-2 px-3 py-2 bg-slate-900 border border-slate-800 hover:border-slate-700 text-xs text-slate-300 font-medium rounded-xl transition-all"
           >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh Table
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>
 
           <button
@@ -130,6 +133,57 @@ export const StudioPage: React.FC<StudioPageProps> = ({ onOpenUpload }) => {
           </button>
         </div>
       </div>
+
+      {/* Storage Usage Card */}
+      {storageInfo && (
+        <div className={`glass-panel p-5 rounded-2xl border ${
+          storageInfo.percentageUsed >= 90 ? 'border-rose-500/30' : 'border-white/10'
+        }`}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              {storageInfo.percentageUsed >= 90 ? (
+                <AlertTriangle className="w-4 h-4 text-rose-400" />
+              ) : (
+                <HardDrive className="w-4 h-4 text-purple-400" />
+              )}
+              <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+                Storage Usage
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-400 font-mono">
+                {storageInfo.storageUsedMB.toFixed(1)} MB / {storageInfo.storageLimitMB.toFixed(1)} MB
+              </span>
+              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                storageInfo.percentageUsed >= 90
+                  ? 'bg-rose-500/10 text-rose-400 border border-rose-500/30'
+                  : storageInfo.percentageUsed >= 50
+                  ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
+                  : 'bg-purple-500/10 text-purple-400 border border-purple-500/30'
+              }`}>
+                {Math.round(storageInfo.percentageUsed)}%
+              </span>
+            </div>
+          </div>
+          <div className="w-full bg-slate-900 h-2.5 rounded-full overflow-hidden border border-slate-800">
+            <div
+              className={`h-full rounded-full transition-all duration-700 ${
+                storageInfo.percentageUsed >= 90
+                  ? 'bg-gradient-to-r from-rose-500 to-orange-400'
+                  : storageInfo.percentageUsed >= 50
+                  ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-400'
+                  : 'bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-400'
+              }`}
+              style={{ width: `${Math.max(2, Math.min(100, storageInfo.percentageUsed))}%` }}
+            />
+          </div>
+          {storageInfo.percentageUsed >= 90 && (
+            <p className="text-[11px] text-rose-400/80 mt-2 font-medium">
+              ⚠ Storage almost full — delete unused videos to free space before uploading more.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Videos Management Table */}
       <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden shadow-2xl">

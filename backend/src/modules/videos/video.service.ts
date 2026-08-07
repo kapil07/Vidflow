@@ -7,9 +7,12 @@ import { CreateVideoData, StreamInfo, UpdateVideoData, UploadedFileData, Video }
 import { videoProcessingQueue } from "../../jobs/video-processing.queue.js";
 import { VIDEO_PROCESSING_JOB } from "../../jobs/video-processing.types.js";
 import fs from 'fs'
+import { IUserRepository } from "../user/user.interface.js";
 
 export class VideoService {
-    constructor(private readonly videoRepo: IVideoRepository) { }
+    constructor(private readonly videoRepo: IVideoRepository,
+        private readonly userRepo: IUserRepository
+    ) { }
 
     async createVideo(userId: string, data: Omit<CreateVideoData, "userId">): Promise<Video> {
         return this.videoRepo.create({
@@ -55,10 +58,21 @@ export class VideoService {
     }
 
     async deleteVideo(videoId: string, userId: string): Promise<void> {
+        const video = await this.videoRepo.findById(videoId, userId);
+        if(!video) {
+            throw new AppError('Video not found', 404, 'VIDEO_NOT_FOUND')
+        }
+
         const deleted = await this.videoRepo.softDelete(videoId, userId)
 
         if (!deleted) {
             throw new AppError("Video not found", 404, "VIDEO_NOT_FOUND")
+        }
+
+        // Decrement storage only if the file was actually uploaded
+       // (fileSize is null for videos that never completed upload)
+        if (video.fileSize) {
+            await this.userRepo.decrementStorageUsed(userId, video.fileSize);
         }
     }
 
@@ -111,6 +125,8 @@ export class VideoService {
         // Step: 5 Update the DB atomically
         const updated = await this.videoRepo.updateAfterUpload(videoId, userId, {
             storagePath,
+            originalFilename: file.originalname,
+            mimeType: file.mimetype, 
             fileSize: BigInt(file.size),
             duration: probeResult.duration,
             metadata: probeResult
@@ -122,13 +138,28 @@ export class VideoService {
             throw new AppError("Video is no longer in UPLOADING status", 409, "VIDEO_INVALID_STATUS")
         }
 
-        // Step 6: Enqueue the processing job — NEW in Phase 3
+        // Step 6: Increment with raw file size — this is TEMPORARY
+        // The worker will correct this to the processed file size after transcoding
+        const withinQuota = await this.userRepo.incrementStorageUsed(userId, BigInt(file.size))
+
+        if (!withinQuota) {
+            // This should be rare — the pre-flight check should catch most cases.
+            // But it can happen if two requests race past the pre-flight simultaneously.
+            // The file is on disk and the DB record exists — we need to clean both up.
+
+            await safeDeleteFile(file.path)
+            await this.videoRepo.softDelete(videoId, userId)
+            throw new AppError('Storage quota exceeded', 413, 'STORAGE_QUOTA_EXCEEDED');
+        }   
+
+        // Step 7: Enqueue the processing job — NEW in Phase 3
         // The worker will pick this up independently. We do not await
         // any processing here — just hand off the job and return.
 
         await videoProcessingQueue.add(VIDEO_PROCESSING_JOB, {
             videoId: updated.id
         });
+
 
         return updated
     }

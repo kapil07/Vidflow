@@ -77,3 +77,12 @@ export interface VideoStatusResponse {
   metadata: Record<string, any> | null;
   updatedAt: string;
 }
+
+export interface StorageInfo {
+  storageUsed: number;
+  storageLimit: number;
+  storageUsedMB: number;
+  storageLimitMB: number;
+  percentageUsed: number;
+  remainingBytes: number;
+}

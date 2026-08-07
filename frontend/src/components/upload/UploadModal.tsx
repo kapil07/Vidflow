@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Upload, CheckCircle2, Loader2, AlertCircle, Sparkles, FileVideo, ArrowRight } from 'lucide-react';
+import { X, Upload, CheckCircle2, Loader2, AlertCircle, Sparkles, FileVideo, ArrowRight, HardDrive, AlertTriangle } from 'lucide-react';
 import { videoApi } from '../../api/apiClient';
 import { useToast } from '../../context/ToastContext';
+import { useStorageInfo } from '../../hooks/useStorageInfo';
 import type { VideoStatus } from '../../types';
 
 interface UploadModalProps {
@@ -21,6 +22,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSuc
   const [processingStatus, setProcessingStatus] = useState<VideoStatus>('UPLOADING');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { showToast } = useToast();
+  const { storageInfo, refetch: refetchStorage } = useStorageInfo();
+
+  const fileExceedsQuota = file && storageInfo
+    ? file.size > storageInfo.remainingBytes
+    : false;
 
   useEffect(() => {
     let interval: any = null;
@@ -112,6 +118,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSuc
       setStep(4);
       setProcessingStatus('QUEUED');
       showToast('File uploaded successfully! Transcoding job queued.', 'info');
+      refetchStorage();
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Upload failed.';
       setErrorMessage(msg);
@@ -251,9 +258,30 @@ export const UploadModal: React.FC<UploadModalProps> = ({ isOpen, onClose, onSuc
               )}
             </div>
 
+            {/* Storage info below dropzone */}
+            {storageInfo && (
+              <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${
+                fileExceedsQuota
+                  ? 'bg-rose-500/10 border border-rose-500/30 text-rose-400'
+                  : 'bg-slate-900/60 border border-slate-800 text-slate-400'
+              }`}>
+                {fileExceedsQuota ? (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <HardDrive className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>
+                  {fileExceedsQuota
+                    ? `File (${(file!.size / (1024 * 1024)).toFixed(1)} MB) exceeds remaining storage (${(storageInfo.remainingBytes / (1024 * 1024)).toFixed(1)} MB)`
+                    : `${storageInfo.storageUsedMB.toFixed(1)} MB of ${storageInfo.storageLimitMB.toFixed(1)} MB used · ${(storageInfo.remainingBytes / (1024 * 1024)).toFixed(1)} MB remaining`
+                  }
+                </span>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={!file || !title}
+              disabled={!file || !title || fileExceedsQuota}
               className="w-full mt-4 py-3 px-4 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold rounded-xl shadow-lg shadow-purple-600/30 hover:shadow-purple-600/50 transition-all disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               <span>Start Upload & Transcode</span>

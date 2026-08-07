@@ -8,6 +8,8 @@ import { config } from "../config/index.js";
 import { generateThumbnail, transcodeVideo } from "../shared/utils/ffmpeg.js";
 import { safeDeleteFile } from "../shared/utils/fileSystem.js";
 import { redisConnection } from "../config/redis.js";
+import fs from 'fs';
+import { userRepository } from "../modules/user/user.container.js";
 
 async function processVideoJob(job: Job<VideoProcessingJobData>): Promise<void> {
     const { videoId } = job.data
@@ -52,6 +54,9 @@ async function processVideoJob(job: Job<VideoProcessingJobData>): Promise<void> 
             outputPath: processedPath
         });
 
+        const processedStat = await fs.promises.stat(processedPath);
+        const processedFileSize = BigInt(processedStat.size);
+
         await job.updateProgress(70);
 
         // Step 4: Generate thumbnail (from the newly transcoded file —
@@ -67,7 +72,19 @@ async function processVideoJob(job: Job<VideoProcessingJobData>): Promise<void> 
         await videoRepository.markReady(videoId, {
             processedStoragePath: relativeProcessedPath,
             thumbnailUrl: relativeThumbnailPath,
+            fileSize: processedFileSize,
         });
+
+        // We charged raw size at upload time — now swap it for the real processed size
+        if (video.fileSize) {
+            await userRepository.decrementStorageUsed(video.userId, video.fileSize);
+        }
+        await userRepository.incrementStorageUsed(video.userId, processedFileSize);
+
+        // NEW — delete the raw file, it is no longer needed
+        await safeDeleteFile(rawFilePath);
+        logger.info(`Deleted raw file after successful transcode: ${rawFilePath}`);
+
         await job.updateProgress(100);
 
         logger.info(`Video ${videoId} processed successfully`);

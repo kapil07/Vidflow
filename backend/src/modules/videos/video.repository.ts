@@ -110,18 +110,22 @@ export class VideoRepository implements IVideoRepository {
             `UPDATE videos
              SET 
                storage_path = $1,
-               file_size = $2,
-               duration = $3,
-               metadata = $4,
+               original_filename = $2,
+               mime_type = $3,
+               file_size = $4,
+               duration = $5,
+               metadata = $6,
                status = 'QUEUED',
                updated_at = now()
-             WHERE id = $5 
-                AND user_id = $6
+             WHERE id = $7 
+                AND user_id = $8
                 AND deleted_at IS NULL
                 AND status = 'UPLOADING'
              RETURNING *`,
             [
                 data.storagePath,
+                data.originalFilename,
+                data.mimeType,
                 data.fileSize,
                 Math.round(data.duration), // store as whole seconds (INTEGER column)
                 JSON.stringify(data.metadata),
@@ -148,17 +152,18 @@ export class VideoRepository implements IVideoRepository {
         return result.rows[0] ? this.mapRow(result.rows[0]) : null
     }
 
-    async markReady(id: string, data: { processedStoragePath: string; thumbnailUrl: string; }): Promise<Video | null> {
+    async markReady(id: string, data: { processedStoragePath: string, fileSize: bigint, thumbnailUrl: string }): Promise<Video | null> {
         const result = await this.pool.query(
             `UPDATE videos
              SET status = 'READY',
                  storage_path = $1,
                  thumbnail_url = $2,
+                 file_size = $3,
                  updated_at = now()
-             WHERE id = $3
+             WHERE id = $4
                  AND status = 'PROCESSING'
              RETURNING *`,
-            [data.processedStoragePath, data.thumbnailUrl, id]
+            [data.processedStoragePath, data.thumbnailUrl, data.fileSize, id]
         )
 
         return result.rows[0] ? this.mapRow(result.rows[0]) : null

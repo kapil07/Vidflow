@@ -5,6 +5,7 @@ import { globalErrorHandler } from "./middlewares/error.middleware.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { notFound } from "./middlewares/notFound.middleware.js";
 import { videoRoutes } from "./modules/videos/video.routes.js";
+import { userRoutes } from "./modules/user/user.routes.js";
 
 export function createApp() {
     const app = express();
@@ -22,6 +23,7 @@ export function createApp() {
     })
     app.use('/api/v1/auth', authRoutes);
     app.use('/api/v1/videos', videoRoutes);
+    app.use('/api/v1/users', userRoutes);
     app.use(notFound);
     app.use(globalErrorHandler);
     return app

@@ -1,24 +1,21 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Home, LayoutDashboard, HardDrive, Sparkles } from 'lucide-react';
+import { Home, LayoutDashboard, HardDrive, Sparkles, AlertTriangle, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useStorageInfo } from '../../hooks/useStorageInfo';
 
 export const Sidebar: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const { storageInfo, loading: storageLoading } = useStorageInfo();
 
-  // Storage calculation helper
-  const formatBytes = (bytesStr?: string | number) => {
-    const bytes = Number(bytesStr || 0);
-    if (bytes === 0) return '0 MB';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  const formatMB = (mb: number) => {
+    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
+    return `${mb.toFixed(1)} MB`;
   };
 
-  const used = Number(user?.storageUsed || 0);
-  const limit = Number(user?.storageLimit || 5 * 1024 * 1024 * 1024); // 5GB fallback
-  const percentage = Math.min(100, Math.round((used / limit) * 100));
+  const percentage = storageInfo ? Math.min(100, Math.round(storageInfo.percentageUsed)) : 0;
+  const isNearLimit = percentage >= 90;
+  const isOverHalf = percentage >= 50;
 
   return (
     <aside className="w-64 shrink-0 hidden md:flex flex-col gap-6 p-4 min-h-[calc(100vh-4rem)] glass-panel border-r border-white/5">
@@ -55,29 +52,58 @@ export const Sidebar: React.FC = () => {
       </nav>
 
       {/* Storage Quota Card (if logged in) */}
-      {isAuthenticated && user && (
-        <div className="mt-auto p-4 rounded-2xl glass-card border border-white/10 relative overflow-hidden">
+      {isAuthenticated && (
+        <div className={`mt-auto p-4 rounded-2xl glass-card border relative overflow-hidden ${
+          isNearLimit ? 'border-rose-500/30' : 'border-white/10'
+        }`}>
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
-              <HardDrive className="w-4 h-4 text-purple-400" />
+              {isNearLimit ? (
+                <AlertTriangle className="w-4 h-4 text-rose-400" />
+              ) : (
+                <HardDrive className="w-4 h-4 text-purple-400" />
+              )}
               <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
                 Storage Quota
               </span>
             </div>
-            <span className="text-xs font-bold text-purple-400">{percentage}%</span>
+            {storageLoading ? (
+              <Loader2 className="w-3.5 h-3.5 text-slate-500 animate-spin" />
+            ) : (
+              <span className={`text-xs font-bold ${
+                isNearLimit ? 'text-rose-400' : 'text-purple-400'
+              }`}>{percentage}%</span>
+            )}
           </div>
 
           <div className="w-full bg-slate-900 h-2 rounded-full overflow-hidden mb-2 border border-slate-800">
             <div
-              className="bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-400 h-full rounded-full transition-all duration-500"
+              className={`h-full rounded-full transition-all duration-500 ${
+                isNearLimit
+                  ? 'bg-gradient-to-r from-rose-500 to-orange-400'
+                  : isOverHalf
+                  ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-rose-400'
+                  : 'bg-gradient-to-r from-purple-500 via-indigo-500 to-cyan-400'
+              }`}
               style={{ width: `${Math.max(5, percentage)}%` }}
             />
           </div>
 
-          <p className="text-[11px] text-slate-400 flex justify-between">
-            <span>{formatBytes(used)} used</span>
-            <span>{formatBytes(limit)} limit</span>
-          </p>
+          {storageInfo ? (
+            <>
+              <p className="text-[11px] text-slate-400 flex justify-between">
+                <span>{formatMB(storageInfo.storageUsedMB)} used</span>
+                <span>{formatMB(storageInfo.storageLimitMB)} limit</span>
+              </p>
+              {isNearLimit && (
+                <p className="text-[10px] text-rose-400/80 mt-1.5 font-medium">
+                  ⚠ Storage almost full — delete videos to free space
+                </p>
+              )}
+            </>
+          ) : !storageLoading ? (
+            <p className="text-[11px] text-slate-500">Unable to load storage data</p>
+          ) : null}
         </div>
       )}
 

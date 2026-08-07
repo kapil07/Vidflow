@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { AuthResponse, ApiResponse, Video, VideoListResponse, VideoStatusResponse } from '../types';
+import type { AuthResponse, ApiResponse, Video, VideoListResponse, VideoStatusResponse, StorageInfo } from '../types';
 
 const API_BASE_URL = '/api/v1';
 
@@ -121,5 +121,13 @@ export const videoApi = {
   getThumbnailUrl: (id: string) => {
     const token = localStorage.getItem('vidflow_access_token');
     return `/api/v1/videos/${id}/thumbnail${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+  },
+};
+
+// User Endpoints
+export const userApi = {
+  getStorageInfo: async () => {
+    const res = await apiClient.get<ApiResponse<StorageInfo>>('/users/me/storage');
+    return res.data;
   },
 };

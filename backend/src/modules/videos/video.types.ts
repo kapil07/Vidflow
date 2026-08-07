@@ -68,6 +68,8 @@ export interface FFprobeResult {
 // Input for the repository updateAfterUpload method
 export interface UpdateAfterUploadData {
   storagePath: string;
+  originalFilename: string;
+  mimeType:    string
   duration:    number;              // INTEGER — store as whole seconds
   metadata:    FFprobeResult;
   fileSize:    bigint;
